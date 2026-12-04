@@ -26,6 +26,7 @@ abbrev Fetch := String → EIO RegistryError Json
 private def registry := "https://reservoir.lean-lang.org/api/v1/packages"
 private def byteLimit := 8 * 1024 * 1024
 private def candidateLimit := 5
+private def curlFileSizeExceeded : UInt32 := 63
 
 private def readBody (h : IO.FS.Handle) : IO (Option ByteArray) := do
   let mut body := ByteArray.empty
@@ -56,7 +57,7 @@ private def fetchJson (url : String) : EIO RegistryError Json := do
       discard child.wait.toBaseIO
       throw error
   let some body := body? | throw .invalid
-  if exitCode == 63 then throw .invalid -- curl's maximum file size
+  if exitCode == curlFileSizeExceeded then throw .invalid
   if exitCode != 0 && exitCode != 22 then throw .transport
   let some code := status.toNat? | throw .transport
   unless code == 200 do throw (.http code)
@@ -218,7 +219,6 @@ private def lookup (fetch : Fetch) (endpoint target repo : String) (package subD
   let .arr sources := metadata.getObjValD "sources" | throw .invalid
   unless matchesSource sources repo (subDir.getD ".") do
     return result "unsupported" "Registry source differs in repository or package directory."
-  -- Both histories describe the source we just verified and can be retrieved independently.
   let fetchRows := fun suffix => do records (← payload fetch (endpoint ++ suffix))
   let buildsTask ← EIO.asTask (fetchRows "/builds") .dedicated
   let versions ← (do ofExcept (indexVersions (← fetchRows "/versions") target)).toBaseIO
