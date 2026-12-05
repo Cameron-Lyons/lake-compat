@@ -83,16 +83,15 @@ private def readTrial (project : FilePath) (revisions : Pins) (expectedManifest 
   let mut copiedPackages := ∅
   let mut gitSubDirs := #[]
   let mut localConfigs := #[FilePath.mk "lakefile"]
-  -- Lock.ofJson already validated the package list and its defaults.
-  let mut entries := (raw.getObjValD "packages").getArr?.toOption.getD #[]
-  for i in [:entries.size] do
-    let (kind, fields, tagged) ← IO.ofExcept <| unpackEntry entries[i]!
-    let name ← IO.ofExcept <| (fields.getObjValD "name").getStr? >>= packageName
+  let mut entries := lock.entries.map (·.1)
+  for ((entry, pkg), i) in lock.entries.zipIdx do
+    let (kind, fields, tagged) ← IO.ofExcept <| unpackEntry entry
+    let name := pkg.name
     unless tagged do
       for key in ["configFile", "manifestFile"] do
         let value := fields.getObjValD key
         unless value == .null do discard <| IO.ofExcept <| relative value (name ++ "." ++ key)
-    match lock.packages[name]!.source with
+    match pkg.source with
     | .path dir copy =>
       paths := paths.push (name, ← IO.ofExcept <| relative (.str dir) (name ++ ".dir"))
       let config := if tagged then "lakefile" else (fields.getObjValD "configFile").getStr?.toOption.getD "lakefile"

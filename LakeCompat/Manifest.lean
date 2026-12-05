@@ -75,6 +75,8 @@ structure Lock where
   packagesDir : Option String
   fixedToolchain : Bool
   packages : PackageMap
+  /-- The retained packages in manifest order, each with its original JSON entry. -/
+  entries : Array (Json × LockedPackage)
 
 def manifestName := "lake-manifest.json"
 
@@ -153,14 +155,17 @@ def Lock.ofJson (file : FilePath) (raw : Json) (directOnly := false) : Except St
     | .null => pure #[]
     | v => v.getArr?.mapError fun _ => "expected a packages array"
   let mut packages : PackageMap := ∅
+  let mut retained := #[]
   let mut names := Std.HashSet.emptyWithCapacity entries.size
   for entry in entries do
     let p ← decodePackage entry
     let (duplicate, updated) := names.containsThenInsert p.name
     if duplicate then throw s!"duplicate package {repr p.name}"
     names := updated
-    unless directOnly && p.inherited do packages := packages.insert p.name p
-  return ⟨name, lakeDir, packagesDir, fixedToolchain, packages⟩
+    unless directOnly && p.inherited do
+      packages := packages.insert p.name p
+      retained := retained.push (entry, p)
+  return ⟨name, lakeDir, packagesDir, fixedToolchain, packages, retained⟩
 
 def Lock.parse (file : FilePath) (contents : String) (directOnly := false) : Except String Lock := do
   let raw ← (Json.parse contents).mapError (s!"{file}: {·}")
