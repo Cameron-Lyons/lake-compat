@@ -242,7 +242,7 @@ end Verify
 
 def defaultBuildTimeoutSeconds : Nat := 600
 
-/-- Build Lake targets and optionally run the test driver on an installed Elan toolchain in an isolated source copy. -/
+/-- Build Lake targets and optionally run the test driver on an installed elan toolchain in an isolated source copy. -/
 def verifyBuild (project : FilePath) (target : String) (revisions : Array (String × String) := #[])
     (buildTimeoutMs : Nat := defaultBuildTimeoutSeconds * 1000) (expectedManifest : Option Json := none)
     (buildTargets : Array String := #[]) (runTests := false)

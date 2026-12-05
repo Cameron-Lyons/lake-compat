@@ -61,7 +61,7 @@ def boundedLogTail (message : String) (limit := logLimit) : String := Id.run do
 private def Excerpt.text (log : Excerpt) : String := Id.run do
   let tail := String.fromUTF8Lossy log.tail
   -- Replacement characters can push a diagnostic out of the rendered output
-  -- even when all of the original bytes fitted in the raw tail.
+  -- even when all of the original bytes fit in the raw tail.
   let diagnostic := if log.diagnostic.isEmpty && tail.utf8ByteSize > logLimit then
       scrollingDiagnostic tail.toUTF8 (tail.utf8ByteSize - logLimit)
     else log.diagnostic
@@ -90,7 +90,7 @@ def trialEnvironment (target : String) (parent : FilePath) : IO Environment := d
   return removed ++ added.map fun (k, v) => (k, some v)
 
 /-- Drain one combined stream while watching the deadline, including when a descendant keeps the
-pipe open after the command exits. Arguments are passed verbatim through the shell's `"$@"`. -/
+pipe open after the command exits. The shell passes arguments verbatim through `"$@"`. -/
 def runCommand (args : Array String) (cwd : FilePath) (env : Environment) (timeoutMs : Nat) : IO CommandResult := do
   let deadline := (← IO.monoMsNow) + timeoutMs
   let child ← IO.Process.spawn {

@@ -27,7 +27,7 @@ def git (repo : FilePath) (args : Array String) : IO String := do
 def writeJson (path : FilePath) (value : Json) : IO Unit :=
   IO.FS.writeFile path (value.compress ++ "\n")
 
-/-- Output-directory report for a fixture's root package in the current trial. -/
+/-- Write an output-directory report for a fixture's root package in the current trial. -/
 def writeTrialOutputDirs (output : FilePath) : IO Unit := do
   let build := (← IO.currentDir) / ".lake/build"
   let record := Json.mkObj [("name", "app"), ("hasDefaultTargets", true), ("buildDir", build.toString),

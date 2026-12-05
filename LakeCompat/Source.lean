@@ -1,10 +1,10 @@
 namespace LakeCompat.Source
 
-/-- A full Git object ID in SHA-1 or SHA-256 format. -/
+/-- Check whether a string is a full SHA-1 or SHA-256 Git object ID. -/
 def isFullRevision (s : String) : Bool :=
   (s.utf8ByteSize == 40 || s.utf8ByteSize == 64) && s.all Char.isHexDigit
 
-/-- Compare Git package subdirectories as POSIX paths, preserving symlink-sensitive `..`. -/
+/-- Normalize a Git package subdirectory as a POSIX path and preserve symlink-sensitive `..`. -/
 def directoryKey (value : String) : Bool × List String :=
   (value.startsWith "/", (value.splitOn "/").filter (fun p => !p.isEmpty && p != "."))
 
@@ -14,7 +14,7 @@ def localGitPath? (url : String) : Option System.FilePath :=
   let path : System.FilePath := url
   if path.isAbsolute || !(url.takeWhile (· != '/')).contains ':' then some path else none
 
-/-- Repository identity for the standard GitHub HTTPS, SSH, and SCP-style remotes. -/
+/-- Extract the owner and repository name from standard GitHub HTTPS, SSH, and SCP-style remotes. -/
 def githubRepo? (url : String) : Option (String × String) := do
   let lower := url.toLower
   let start ← ["https://github.com/", "https://github.com:443/", "ssh://git@github.com/",

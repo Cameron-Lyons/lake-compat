@@ -13,8 +13,8 @@ private def readOutput (pipe : IO.FS.Handle) (byteLimit : Nat) : IO String := do
     bytes := bytes ++ block
   return String.fromUTF8Lossy bytes
 
-/-- Run a command directly, retaining separate complete output streams within a byte
-budget. The duration is recorded by the completion worker, independent of polling.
+/-- Run a command directly and retain separate complete output streams within a byte
+budget. The completion worker records the duration independently of polling.
 Timeouts include descendants that retain an output pipe after the command exits. -/
 def timedRun (args : IO.Process.SpawnArgs) (timeoutMs : Nat := 120000)
     (byteLimit : Nat := 64 * 1024 * 1024) : IO (IO.Process.Output × Nat) := do
@@ -36,7 +36,7 @@ def timedRun (args : IO.Process.SpawnArgs) (timeoutMs : Nat := 120000)
     repeat
       if ← IO.hasFinished completed then return ← IO.ofExcept completed.get
       -- A reader can stop before the command exits, for example on excessive output.
-      -- Surface that error promptly instead of leaving the child blocked on its pipe.
+      -- Propagate that error instead of leaving the child blocked on its pipe.
       if ← IO.hasFinished stdout then discard <| IO.ofExcept stdout.get
       if ← IO.hasFinished stderr then discard <| IO.ofExcept stderr.get
       let elapsed := (← IO.monoNanosNow) - started
@@ -52,7 +52,7 @@ def timedRun (args : IO.Process.SpawnArgs) (timeoutMs : Nat := 120000)
       if ← IO.hasFinished completed then break
       IO.sleep 5
 
-/-- Full-output command execution with a deadline and process-group cleanup. -/
+/-- Run a command, collect full stdout and stderr, and enforce a deadline with process-group cleanup. -/
 def run (args : IO.Process.SpawnArgs) (timeoutMs : Nat := 120000)
     (byteLimit : Nat := 64 * 1024 * 1024) : IO IO.Process.Output := do
   return (← timedRun args timeoutMs byteLimit).1
