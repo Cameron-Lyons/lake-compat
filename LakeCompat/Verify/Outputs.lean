@@ -38,25 +38,28 @@ private structure PackageOutputs where
 
 /-- Existing directory symlinks and '..' are resolved in filesystem order. A new
 output directory must also be inside the copy before Lake is allowed to create it. -/
-private def outputInside (workspace path : FilePath) : IO Bool := do
-  unless isInside workspace path do return false
-  let mut dir := workspace
-  for part in path.components.drop workspace.components.length do
+private def outputInside (workspace : ResolvedPath) (path : FilePath) : IO Bool := do
+  let base := workspace.path.components
+  unless base.isPrefixOf path.components do return false
+  let mut dir := workspace.path
+  for part in path.components.drop base.length do
     if part.isEmpty || part == "." then continue
     if part == ".." then
-      if dir == workspace then return false
-      dir := dir.parent.getD workspace
+      if dir == workspace.path then return false
+      dir := dir.parent.getD workspace.path
     else
       dir := dir / part
       if (← metadata? dir).any (·.type == .symlink) then
-        dir ← IO.FS.realPath dir
-        unless isInside workspace dir do return false
+        let resolved ← ResolvedPath.resolve dir
+        unless isInside workspace resolved do return false
+        dir := resolved.path
   return true
 
 def checkedLibraryDirs (workspace : FilePath) (result : Json) (defaultPackages : Array String := #[]) :
     IO (Array FilePath) := do
   let packages ← IO.ofExcept (fromJson? (α := Array PackageOutputs) result)
   if packages.isEmpty then throw <| IO.userError "Lake reported an empty trial workspace."
+  let workspace ← ResolvedPath.resolve workspace
   let requested := Std.HashSet.ofArray <| defaultPackages.map fun name =>
     (Lake.stringToLegalOrSimpleName name).toString (escape := false)
   for pkg in packages do
@@ -85,25 +88,26 @@ private def moduleTrace? (contents : String) : Except String Lake.ModuleOutputDe
 /-- Discard genuine module traces only from active local package output directories. -/
 def invalidateModuleCaches (workspace : FilePath) (trial : Trial) (libraries : Array FilePath) : IO Unit := do
   unless trial.hasModuleCache do return
+  let root ← ResolvedPath.resolve workspace
   let mut gitDirs := #[]
   for (name, _) in trial.pins do
     let path := workspace / trial.packagesDir / name
-    if ← path.isDir then gitDirs := gitDirs.push (← IO.FS.realPath path)
-  let localDir := fun path => isInside workspace path && !gitDirs.any (isInside · path)
+    if ← path.isDir then gitDirs := gitDirs.push (← ResolvedPath.resolve path)
+  let localDir := fun path => isInside root path && !gitDirs.any (isInside · path)
   let visited ← IO.mkRef (∅ : Std.HashSet FilePath)
   let enter := fun path => do
-    let dir ← IO.FS.realPath path
-    if !localDir dir || dir.components.contains ".git" || (← visited.get).contains dir then return false
-    visited.modify (·.insert dir)
+    let dir ← ResolvedPath.resolve path
+    if !localDir dir || dir.path.components.contains ".git" || (← visited.get).contains dir.path then return false
+    visited.modify (·.insert dir.path)
     return true
   for dir in libraries do
     unless ← dir.isDir do continue
     for file in ← dir.walkDir enter do
       -- A packed module can have only its .ltar and the saved trace left on disk.
       unless file.extension == some "trace" do continue
-      let actual ← IO.FS.realPath file
-      unless localDir actual && (← actual.metadata).type == .file do continue
-      let some contents := String.fromUTF8? (← IO.FS.readBinFile actual) | continue
+      let actual ← ResolvedPath.resolve file
+      unless localDir actual && (← actual.path.metadata).type == .file do continue
+      let some contents := String.fromUTF8? (← IO.FS.readBinFile actual.path) | continue
       if (moduleTrace? contents).isOk then IO.FS.removeFile file
 
 end LakeCompat.Verify

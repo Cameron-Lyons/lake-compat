@@ -5,14 +5,30 @@ import LakeCompat.Concurrent
 open System
 namespace LakeCompat.Verify
 
-/-- Both paths must be absolute and canonical apart from the destination's final component. -/
-def isInside (root path : FilePath) : Bool :=
-  root == path || path.toString.startsWith (if root.toString.endsWith "/" then root.toString else root.toString ++ "/")
-
 def metadata? (p : FilePath) : IO (Option IO.FS.Metadata) := do
   try return some (← p.symlinkMetadata) catch
     | .noFileOrDirectory .. => return none
     | e => throw e
+
+/-- An absolute path spelled as the OS resolves it, so a string prefix means containment.
+A name that does not exist yet stays as given. -/
+structure ResolvedPath where
+  private mk ::
+  path : FilePath
+
+def ResolvedPath.resolve (path : FilePath) : IO ResolvedPath :=
+  return ⟨← IO.FS.realPath path⟩
+
+/-- An entry that does not exist yet must be a plain name, so it cannot leave the directory. -/
+def ResolvedPath.child (dir : ResolvedPath) (name : String) : IO ResolvedPath := do
+  let path := dir.path / name
+  if (← metadata? path).isSome then resolve path
+  else if FilePath.fileName name == some name then return ⟨path⟩
+  else throw <| IO.userError s!"Cannot resolve {path}."
+
+def isInside (root path : ResolvedPath) : Bool :=
+  let (root, path) := (root.path.toString, path.path.toString)
+  root == path || path.startsWith (if root.endsWith "/" then root else root ++ "/")
 
 private def excluded (component : String) := component == ".git" || component == ".lake"
 
@@ -40,16 +56,17 @@ private def readLinkTargets (links : Array (FilePath × UInt64)) : IO (Array Str
 
 /-- Resolve each component of a copied symlink so even an intermediate escape followed by ".."
 is rejected. Return its directory target, if any, for the cycle check. -/
-private def directoryTarget? (root link path : FilePath) : IO (Option FilePath) := do
+private def directoryTarget? (root : ResolvedPath) (link path : FilePath) : IO (Option FilePath) := do
   try
     if path.isAbsolute then throw <| IO.userError "absolute path"
-    let mut current := link.parent.getD root
+    let mut current := link.parent.getD root.path
     for part in path.components do
       if part.isEmpty then continue
       if excluded part then throw <| IO.userError "uses an excluded directory"
-      current ← IO.FS.realPath (current / part)
-      unless isInside root current do throw <| IO.userError "leaves the project"
-      if (current.components.drop root.components.length).any excluded then
+      let resolved ← ResolvedPath.resolve (current / part)
+      unless isInside root resolved do throw <| IO.userError "leaves the project"
+      current := resolved.path
+      if (current.components.drop root.path.components.length).any excluded then
         throw <| IO.userError "uses an excluded directory"
     -- Also enforce the OS traversal rules, including a trailing slash on a non-directory.
     return if (← link.metadata).type == .dir then some current else none
@@ -73,12 +90,12 @@ private def checkDirectoryCycles (edges : Edges) : IO Unit := do
       if n == 0 then ready := ready.push child
   if visited != counts.size then throw <| IO.userError "Directory symlinks create a traversal cycle."
 
-private def validateSnapshot (root : FilePath) (copiedFiles : Option (Array FilePath)) : IO Unit := do
+private def validateSnapshot (root : ResolvedPath) (copiedFiles : Option (Array FilePath)) : IO Unit := do
   let paths ← match copiedFiles with
     | some files => pure files
     | none => do
       -- For a large snapshot, find can filter ordinary entries by directory entry type.
-      let names ← IO.Process.run {cmd := "find", args := #[root.toString, "!", "-type", "d", "!", "-type", "f", "-print0"]}
+      let names ← IO.Process.run {cmd := "find", args := #[root.path.toString, "!", "-type", "d", "!", "-type", "f", "-print0"]}
       pure <| ((names.splitOn (String.singleton (Char.ofNat 0))).filter (!·.isEmpty)).toArray.map FilePath.mk
   let mut links := #[]
   for path in paths do
@@ -97,7 +114,7 @@ private def validateSnapshot (root : FilePath) (copiedFiles : Option (Array File
       -- Only a directory link and its ancestors can participate in a traversal cycle.
       for endpoint in [parent, dir] do
         let mut child := endpoint
-        while child != root && !seen.contains child do
+        while child != root.path && !seen.contains child do
           seen := seen.insert child
           let ancestor := child.parent.get!
           edges := edges.alter ancestor fun dirs => some ((dirs.getD #[]).push child)
@@ -116,12 +133,15 @@ def sourceByteLimit := 1024 ^ 3
 /-- Copy the trial sources and report whether they include previously compiled Lean modules. -/
 def copyTrialSources (source destination packagesDir : FilePath)
     (managedPackages : Std.HashSet String) : IO Bool := do
+  let some name := destination.fileName | throw <| IO.userError s!"Invalid temporary directory {destination}."
+  let source ← ResolvedPath.resolve source
+  let destination ← (← ResolvedPath.resolve (destination.parent.getD ".")).child name
   if isInside source destination then throw <| IO.userError "The temporary directory must be outside the project."
-  let packageCache ← if managedPackages.isEmpty then pure none else isolatedDirectory source packagesDir
+  let packageCache ← if managedPackages.isEmpty then pure none else isolatedDirectory source.path packagesDir
   let foldedNames := managedPackages.fold (init := (∅ : Std.HashMap String String)) fun m name =>
     m.insert name.toLower name
-  IO.FS.createDir destination
-  let mut stack := #[(source, destination)]
+  IO.FS.createDir destination.path
+  let mut stack := #[(source.path, destination.path)]
   let mut totalBytes := 0
   let mut hasModuleCache := false
   -- Inspect small copies directly. Large copies avoid retaining one path per file.
