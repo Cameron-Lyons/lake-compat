@@ -47,7 +47,6 @@ def timedRun (args : IO.Process.SpawnArgs) (timeoutMs : Nat := 120000)
     throw <| IO.userError "Command monitor ended unexpectedly."
   finally
     discard terminate.toBaseIO
-    -- Reap the child and finish the readers after terminating its process group.
     -- An escaped descendant may retain a pipe, so cleanup must also remain bounded.
     for _ in [:20] do
       if ← IO.hasFinished completed then break
