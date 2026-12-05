@@ -1,5 +1,6 @@
 import LakeCompat.Report
 import LeanTests.Support
+import Tools.Process
 
 namespace LeanTests.Distribution
 open Lean System LakeCompat LeanTests.Support
@@ -76,8 +77,7 @@ private def downstreamTest (root temp : FilePath) : IO Unit := do
     "downstream Lake executable did not scan its caller"
 
 def run : IO Unit := withTempDir fun temp => do
-  -- The test driver is built in .lake/build/bin, even when run from another project.
-  let root ← IO.FS.realPath ((← IO.appDir) / "../../..")
+  let root ← Tools.Process.checkoutRoot
   archiveTest root temp
   downstreamTest root temp
 
