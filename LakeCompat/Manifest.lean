@@ -10,7 +10,7 @@ open Lean System
 private def wordChar (c : Char) : Bool :=
   c.isAlphanum || c == '_' || Lean.isLetterLike c
 
-/-- Expand official Elan release and channel abbreviations while keeping linked toolchains intact. -/
+/-- Expand official elan release and channel abbreviations while keeping linked toolchains intact. -/
 def normalizeToolchain (value : String) : Except String String := do
   let value := value.trimAscii.copy
   let invalid := s!"invalid Lean toolchain {repr value}"
@@ -37,7 +37,7 @@ def normalizeToolchain (value : String) : Except String String := do
     return "leanprover/lean4:" ++ version
   return value
 
-/-- Directory spelling of a package name as serialized by Lake. -/
+/-- Return the directory spelling of a package name as Lake serializes it. -/
 def packageName (value : String) : Except String String := do
   let invalid := s!"invalid package name {repr value}"
   let name ← if value.contains '«' || value.contains '»' then do

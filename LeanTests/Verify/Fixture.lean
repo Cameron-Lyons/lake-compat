@@ -98,7 +98,7 @@ private def fakeBuild (scenario : String) (project : FilePath) : IO UInt32 := do
   | "binary-log" =>
     let out ← IO.getStdout
     out.putStr "error: binary compiler output\n"
-    -- The raw stream fits in the log budget, its UTF-8 representation does not.
+    -- The raw stream fits in the log budget, but its UTF-8 representation does not.
     out.write ⟨Array.replicate 7000 0xff⟩
     out.putStr " build failed"
     return 1
