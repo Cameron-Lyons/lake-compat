@@ -76,7 +76,7 @@ private def downstreamTest (root temp : FilePath) : IO Unit := do
     "downstream Lake executable did not scan its caller"
 
 def run : IO Unit := withTempDir fun temp => do
-  -- The test driver is built in .lake/build/bin, even when run from another project.
+  -- Lake builds the test driver in .lake/build/bin, even when run from another project.
   let root ← IO.FS.realPath ((← IO.appDir) / "../../..")
   archiveTest root temp
   downstreamTest root temp

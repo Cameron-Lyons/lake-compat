@@ -33,13 +33,13 @@ private def readLinkTargets (links : Array (FilePath × UInt64)) : IO (Array Str
       -- BSD readlink also uses a target's own final newline as the output separator.
       if targets.size == links.size && (targets.zip links).all (fun (target, _, n) => target.utf8ByteSize == n.toNat) then
         return targets
-  -- Ask for the exact bytes when a target contains a newline or multiple operands are unsupported.
+  -- Ask for exact bytes when a target contains a newline or readlink rejects multiple operands.
   links.mapM fun (link, _) => do
     try IO.Process.run {cmd := "readlink", args := #["-n", link.toString]}
     catch e => throw <| IO.userError s!"Cannot read source symlink {link}: {e}"
 
-/-- Resolve each component of a copied symlink so even an intermediate escape followed by ".."
-is rejected. Return its directory target, if any, for the cycle check. -/
+/-- Resolve each component of a copied symlink and reject any intermediate escape followed by "..".
+Return its directory target, if any, for the cycle check. -/
 private def directoryTarget? (root link path : FilePath) : IO (Option FilePath) := do
   try
     if path.isAbsolute then throw <| IO.userError "absolute path"

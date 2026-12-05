@@ -55,7 +55,7 @@ private def appendComponent (p : FilePath) (s : String) : FilePath :=
   if s.isEmpty || s == "." then p else if s == ".." then p.parent.getD p
   else if p.toString.endsWith FilePath.pathSeparator.toString then ⟨p.toString ++ s⟩ else p / s
 
-/-- Resolve the existing prefix as well when a checkout or a path pin has not been materialized. -/
+/-- Resolve the existing path prefix when a checkout or path pin does not exist on disk. -/
 private partial def resolvePath (p : FilePath) : IO FilePath := do
   try
     -- Some realpath implementations simplify "file/.." even though it is not traversable.
@@ -111,7 +111,7 @@ private def workspaceLinkTarget (p : FilePath) : IO FilePath := do
     return ⟨target⟩
   return ⟨← IO.Process.run {cmd := "readlink", args := #["-n", p.toString]}⟩
 
-/-- Split an absolute path at its root, preserving Windows drive letters and UNC shares. -/
+/-- Split an absolute path at its root and preserve Windows drive letters and UNC shares. -/
 private def rootParts (p : FilePath) : FilePath × List String :=
   let parts := p.components
   if Platform.isWindows then
@@ -166,8 +166,8 @@ private def enterCheckout (repos : Repositories) (alias : FilePath) (q : Directo
   let path := if suffix.isEmpty then checkout.repo else checkout.repo / suffix
   return ({q with path, archive := none}, some checkout)
 
-/-- Resolve workspace prefixes until we reach a locked checkout. Its remaining components,
-    including any '..' after a committed symlink, are interpreted by the Git reader. -/
+/-- Resolve workspace prefixes until reaching a locked checkout. The Git reader interprets
+    the remaining components, including any '..' after a committed symlink. -/
 private def locatePath (repos : Repositories) (cache : PrefixCache) (q : DirectoryQuery α) :
     IO (DirectoryQuery α × Option Checkout) := do
   if let some repo := q.gitRepo then return ← enterCheckout repos repo q
@@ -316,8 +316,8 @@ private def inspectGit (repo : FilePath) (revision : String) (env : GitTree.Env)
   if let .ok (some results) := batch then return results
   fallback ()
 
-/-- Group both package inspections and source path comparisons by repository so each batch reads
-    one locked Git tree. A path that crosses a repository boundary is routed to its new owner. -/
+/-- Group package inspections and source path comparisons by repository so each batch reads
+    one locked Git tree. Requeue any path that crosses a repository boundary under its new repository. -/
 private def inspectDirectories (repos : Repositories) (env : GitTree.Env)
     (queries : Array (DirectoryQuery α)) (inspect : Inspect α β) : IO (Array β) := do
   let cache ← IO.mkRef ∅
@@ -402,8 +402,8 @@ private def observe (project packages workspaceRoot : FilePath) (lock : Lock) (r
       if resolved.origin.isSome then sources := sources.insert resolved (.ok resolved)
   return (packages, sources)
 
-/-- Breadth-first search with sorted neighbors for stable shortest paths. Each child
-    shares its parent's reversed path until the final report is serialized. -/
+/-- Run breadth-first search over sorted neighbors for stable shortest paths. Each child
+    shares its parent's reversed path until report serialization. -/
 private def shortestPaths (root : String) (observations : Observations) : Std.HashMap String (List String) := Id.run do
   let mut paths : Std.HashMap String (List String) := ∅
   let mut queue := #[]
