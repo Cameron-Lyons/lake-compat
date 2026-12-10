@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Emit the lake lint module roots for this package, one per line.
+#
+# LakeCompat, LakeCompatMain, and LeanTests.Main pull in their import trees with
+# package-wide --linters overrides. Tools/*.lean files are separate roots that
+# nothing else imports, so every Tools module must be listed or it escapes CI.
+# Keep this script as the single source for CI and local development checks.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+printf '%s\n' LakeCompat LakeCompatMain LeanTests.Main PackageRelease
+
+shopt -s nullglob
+tools=(Tools/*.lean)
+if (( ${#tools[@]} == 0 )); then
+  echo "list-lint-modules: expected Tools/*.lean modules" >&2
+  exit 1
+fi
+for f in "${tools[@]}"; do
+  printf 'Tools.%s\n' "$(basename "$f" .lean)"
+done | sort

@@ -49,10 +49,9 @@ jobs:
           use-mathlib-cache: 'false'
       - name: Lint Lean sources and test drivers
         if: runner.os == 'Linux'
-        run: >-
-          lake --wfail lint --linters=.extra
-          LakeCompat LakeCompat.Cli LakeCompatMain LeanTests.Main PackageRelease
-          Tools.Process Tools.BenchmarkScans Tools.CheckReportSchema Tools.ReleaseCompat Tools.ReleaseSmoke
+        run: |
+          mapfile -t mods < <(scripts/list-lint-modules)
+          lake --wfail lint --linters=.extra "${mods[@]}"
       - name: Build the library, CLI, and development tools
         run: >-
           lake --wfail build LakeCompat lake-compat package-release
