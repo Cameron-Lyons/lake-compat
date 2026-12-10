@@ -125,9 +125,8 @@ The application, tests, benchmarks, report validation, and release compatibility
 
 ```sh
 actionlint
-lake --wfail lint --linters=.extra \
-  LakeCompat LakeCompat.Cli LakeCompatMain LeanTests.Main PackageRelease \
-  Tools.Process Tools.BenchmarkScans Tools.CheckReportSchema Tools.ReleaseCompat Tools.ReleaseSmoke
+mapfile -t mods < <(scripts/list-lint-modules)
+lake --wfail lint --linters=.extra "${mods[@]}"
 lake --wfail build LakeCompat lake-compat package-release \
   benchmark-scans check-report-schema release-compat release-smoke
 lake --wfail test
