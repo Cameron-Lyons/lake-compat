@@ -91,11 +91,12 @@ private def resolveBuildTarget (workspace : FilePath) (spec : String) : IO Strin
 
 /-- Check the inputs again after Lake runs, including when it deletes or replaces a file. -/
 private def readBuiltInput (workspace file : FilePath) : IO (Option String) := do
-  let some path := (← (IO.FS.realPath file).toBaseIO).toOption | return none
-  unless isInside workspace path do return none
-  let some info ← metadata? path | return none
+  let .ok root ← (ResolvedPath.resolve workspace).toBaseIO | return none
+  let .ok path ← (ResolvedPath.resolve file).toBaseIO | return none
+  unless isInside root path do return none
+  let some info ← metadata? path.path | return none
   unless info.type == .file && info.byteSize.toNat ≤ sourceByteLimit do return none
-  return (← (IO.FS.readFile path).toBaseIO).toOption
+  return (← (IO.FS.readFile path.path).toBaseIO).toOption
 
 private def checkTrialInputs (workspace : FilePath) (trial : Trial) (lockContents target : String) : IO Unit := do
   let lock ← readBuiltInput workspace (workspace / manifestName)
@@ -119,12 +120,12 @@ private def configuredPackagesDir (project parent : FilePath) (target : String) 
     copySources project probe
   else
     -- Declarative TOML needs only the lakefile. A custom cache can be large or contain links.
-    let config ← IO.FS.realPath (project / "lakefile.toml")
-    let info ← config.metadata
-    unless isInside project config && info.type == .file && info.byteSize.toNat ≤ sourceByteLimit do
+    let config ← ResolvedPath.resolve (project / "lakefile.toml")
+    let info ← config.path.metadata
+    unless isInside (← ResolvedPath.resolve project) config && info.type == .file && info.byteSize.toNat ≤ sourceByteLimit do
       throw <| IO.userError "Cannot read an in-tree lakefile.toml to determine packagesDir."
     IO.FS.createDir probe
-    IO.FS.writeFile (probe / "lakefile.toml") (← IO.FS.readFile config)
+    IO.FS.writeFile (probe / "lakefile.toml") (← IO.FS.readFile config.path)
   writeInput (probe / "lean-toolchain") (target ++ "\n")
   let output := parent / "resolved-config.toml"
   let result ← run (lake ++ #["translate-config", "toml", output.toString]) probe env 30000 detail

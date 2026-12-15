@@ -58,6 +58,19 @@ private def outcomes : IO Unit := withProject fun project => do
   expect timed "inconclusive" "timeout"
   check ((field timed "output").contains "compiler still running") timed.compress
 
+open LakeCompat.Verify in
+private def resolvedPaths : IO Unit := withTempDir fun temp => do
+  let root ← ResolvedPath.resolve temp
+  IO.FS.createDir (temp / "dir")
+  link "dir" (temp / "alias")
+  let dir ← root.child "alias"
+  check (dir.path == temp / "dir" && isInside root dir && !isInside dir root) "did not resolve an existing child link"
+  let sibling ← root.child "dir-other"
+  check (sibling.path == temp / "dir-other" && !isInside dir sibling) "treated a name prefix as containment"
+  let missing ← root.child "missing"
+  for name in ["..", ".", "", "a/b"] do
+    check ((← (missing.child name).toBaseIO) matches .error _) s!"accepted unresolved child {repr name}"
+
 private def snapshotNames : IO Unit := withProject fun project => do
   let copy := project.parent.get! / "copy"
   for name in [".Git", ".Lake"] do write (project / name / "marker") "source"
@@ -222,6 +235,7 @@ private def manyCheckoutPins : IO Unit := withProject fun project => do
 
 def run : IO Unit := do
   if Platform.isWindows then return
+  resolvedPaths
   isolation
   snapshotNames
   outcomes

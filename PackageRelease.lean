@@ -1,5 +1,6 @@
 import Init.Data.ByteArray.Extra
 import Lean.Data.Json.Parser
+import Tools.Process
 
 open Lean System
 
@@ -14,8 +15,7 @@ private def buildInputs : IO (FilePath × FilePath) := do
           cmd := "/usr/bin/sw_vers", args := #["-productVersion"], env := #[("SYSTEM_VERSION_COMPAT", some "0")] }
         pure version.trimAscii.copy
     env := #[("MACOSX_DEPLOYMENT_TARGET", some version)]
-  -- Lake runs this tool from .lake/build/bin but preserves the caller's working directory.
-  let checkout ← IO.FS.realPath ((← IO.appDir) / "../../..")
+  let checkout ← Tools.Process.checkoutRoot
   let output ← IO.Process.run {
     cmd := "lake", args := #["--json", "query", "@lake-compat/lake-compat", "@lake-compat/releaseLicense"],
     cwd := checkout, env }

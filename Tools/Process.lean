@@ -3,6 +3,11 @@ import Init.Data.String.Lossy
 namespace Tools.Process
 open System
 
+/-- Lake builds this package's executables in .lake/build/bin but preserves the caller's
+working directory, which can be another project. -/
+def checkoutRoot : IO FilePath := do
+  IO.FS.realPath ((← IO.appDir) / "../../..")
+
 private def readOutput (pipe : IO.FS.Handle) (byteLimit : Nat) : IO String := do
   let mut bytes := ByteArray.empty
   repeat
