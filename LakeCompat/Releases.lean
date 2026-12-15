@@ -37,7 +37,7 @@ private def readBody (h : IO.FS.Handle) : IO (Option ByteArray) := do
     body := body ++ chunk
   return some body
 
-/-- curl supplies HTTPS. The byte limit is enforced while reading, even for chunked responses. -/
+/-- Fetch JSON over HTTPS with curl and enforce the byte limit while reading, including for chunked responses. -/
 private def fetchJson (url : String) : EIO RegistryError Json := do
   let (body?, status, exitCode) ← EIO.adapt (fun _ => .transport) do
     let child ← IO.Process.spawn {
@@ -117,7 +117,7 @@ private structure Evidence where
   build : Option Build := none
   declared : Bool := false
   date : String := ""
-  /-- Date of the newest usable tag may be older than the newest version record. -/
+  /-- The date of the newest usable tag may be older than the newest version record. -/
   tag : Option (String × String) := none
   deriving Inhabited
 

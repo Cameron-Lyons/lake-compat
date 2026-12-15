@@ -36,8 +36,8 @@ private structure PackageOutputs where
   irDir : FilePath
   deriving FromJson
 
-/-- Existing directory symlinks and '..' are resolved in filesystem order. A new
-output directory must also be inside the copy before Lake is allowed to create it. -/
+/-- Resolve existing directory symlinks and '..' in filesystem order. Require any new
+output directory to stay inside the copy before Lake creates it. -/
 private def outputInside (workspace : ResolvedPath) (path : FilePath) : IO Bool := do
   let base := workspace.path.components
   unless base.isPrefixOf path.components do return false

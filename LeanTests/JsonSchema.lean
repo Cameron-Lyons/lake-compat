@@ -4,7 +4,7 @@ import Lean.Data.Json.Printer
 namespace LeanTests.JsonSchema
 open Lean
 
-/-- The report contract uses this deliberately bounded subset of JSON Schema 2020-12.
+/-- The report contract uses this bounded subset of JSON Schema 2020-12.
 Compilation rejects new keywords so a contract change cannot silently weaken its checks. -/
 inductive Rule where
   | always (allow : Bool)
@@ -21,7 +21,7 @@ inductive Rule where
   | all (rules : Array Rule)
   deriving Inhabited
 
-/-- JSON Schema compares numbers by value: 1, 1.0, and 1e0 are equal. -/
+/-- JSON Schema compares numbers by value, so 1, 1.0, and 1e0 are equal. -/
 private partial def sameValue : Json → Json → Bool
   | .num a, .num b => compare a b == .eq
   | .arr a, .arr b => a.size == b.size && (a.zip b).all fun (a, b) => sameValue a b
@@ -171,7 +171,7 @@ def reportSchema := include_str "../schema/report-v1.json"
 
 def reportRule : Except String Rule := Json.parse reportSchema >>= compile
 
-/-- Negative cases protect the validator itself, including features used by the real contract. -/
+/-- Test negative cases against the validator, including keywords used by the report schema. -/
 def runTests : IO Unit := do
   let parse := fun text => IO.ofExcept (Json.parse text)
   let test := fun schema value expected => do

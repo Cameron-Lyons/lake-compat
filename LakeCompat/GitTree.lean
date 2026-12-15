@@ -129,7 +129,7 @@ private def Reader.blob (git : Reader) (hash : String) : IO String := do
   obj.text hash
 
 /-- A raw Git tree repeats mode, space, filename, NUL, and a binary object ID.
-Only filenames representable in a Lake manifest need to be indexed. -/
+Index only filenames representable in a Lake manifest. -/
 private def Reader.tree (git : Reader) (spec : String) : IO Tree := do
   if let some tree := (← git.trees.get)[spec]? then return tree
   let .found obj ← git.lookup spec | throw <| IO.userError s!"missing Git tree {spec}"
@@ -159,8 +159,8 @@ private inductive Node where
   | file (hash : String)
   | outside (remaining : FilePath)
 
-/-- Walk committed entries component by component so that a link is resolved before a
-following '..'. The ancestor stack also locates the toolchain inherited by a subpackage. -/
+/-- Walk committed entries component by component to resolve each link before a
+following '..'. The ancestor stack also locates the toolchain a subpackage inherits. -/
 private def Reader.resolve? (git : Reader) (head : String) (path : FilePath) : IO (Option Node) := do
   let some relative := relativeTo? git.repo path | throw <| IO.userError s!"{path} leaves the locked repository"
   let mut pending := [(FilePath.mk relative).components]
@@ -219,7 +219,7 @@ inductive DirectoryLocation where
   | inside (path : FilePath)
   | outside (remaining : FilePath)
 
-/-- Return the remaining filesystem path when a local dependency climbs out of the checkout. -/
+/-- Return the remaining filesystem path when a local dependency leaves the checkout. -/
 def Reader.directoryOrExit (git : Reader) (head : String) (path : FilePath) :
     IO DirectoryLocation := do
   match ← git.resolve? head path with
